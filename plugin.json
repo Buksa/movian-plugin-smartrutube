@@ -1,0 +1,13 @@
+{
+  "type": "ecmascript",
+  "apiversion": 2,
+  "id": "smartrutube",
+  "file": "main.js",
+  "showtimeVersion": "5.0",
+  "version": "1.1.1",
+  "title": "SmartRuTube",
+  "category": "video",
+  "icon": "logo.svg",
+  "synopsis": "Видео, телешоу и прямые эфиры RUTUBE",
+  "description": "Неофициальный клиент RUTUBE для Movian. Каталог, поиск, каналы и ТВ. Для просмотра подписок войдите по QR-коду или коду устройства. Избранное и история хранятся на устройстве."
+}

@@ -1,0 +1,172 @@
+// SmartRuTube TV catalog: deliberately owns the page chrome so the standard
+// Movian directory rail does not compete with the compact TV layout.
+delta($ui.hideClock, isVisible());
+
+$view.section = $self.model.metadata.section ?? "start";
+$view.total = count($self.model.nodes);
+$view.columns = select($ui.aspect > 1.25, 3, 2);
+$view.railOpen = false;
+$view.railProgress = scurve(select($view.railOpen, 1, 0), 0.28);
+$view.railText = clamp(($view.railProgress - 0.25) / 0.75, 0, 1);
+
+#define OPEN_RAIL() { $view.railOpen = true; focus("srt-nav-" + $view.section); }
+#define CLOSE_RAIL() { $view.railOpen = false; focus("srt-grid"); }
+#define NAV(KEY, CAPTION, ICON, ACTION) {
+  widget(container_z, {
+    id: "srt-nav-" + KEY;
+    height: 1.82em;
+    focusable: select($view.section == KEY, 1, 0.92);
+    onEvent(activate, ACTION);
+    onEvent(right, { CLOSE_RAIL(); });
+    widget(quad, { color: [0.95, 0.17, 0.48]; alpha: select(isNavFocused() || isHovered() || $view.section == KEY, 0.22, 0); });
+    widget(container_x, {
+      widget(container_z, { width: 2.55em; widget(icon, { source: ICON; size: 1.08em; color: 1; }); });
+      widget(label, { caption: CAPTION; alpha: $view.railText; weight: 1; padding: [0.48em, 0, 0, 0]; align: left; size: 0.82em; color: 0.96; ellipsize: true; filterConstraintX: true; });
+    });
+  });
+}
+
+onEvent(menu, { OPEN_RAIL(); }, !$view.railOpen);
+onEvent(menu, { CLOSE_RAIL(); }, $view.railOpen);
+onEvent(left, { OPEN_RAIL(); }, !$view.railOpen && !$view.total);
+onEvent(back, { $view.context = false; focus("srt-grid"); }, $view.context);
+onEvent(cancel, { $view.context = false; focus("srt-grid"); }, $view.context);
+onEvent(back, { CLOSE_RAIL(); }, $view.railOpen);
+onEvent(cancel, { CLOSE_RAIL(); }, $view.railOpen);
+
+widget(container_z, {
+  widget(quad, { color: [0.018, 0.02, 0.035]; });
+  widget(container_x, {
+    widget(container_z, {
+      width: 2.55em + 8.2em * $view.railProgress;
+      widget(quad, { color: [0.035, 0.04, 0.065]; });
+      widget(container_y, {
+        align: top;
+        widget(container_x, {
+          height: 3em;
+          widget(container_z, { width: 2.55em; widget(icon, { source: "../logo.svg"; size: 1.42em; }); });
+          widget(label, { caption: "SmartRuTube"; alpha: $view.railText; weight: 1; padding: [0.58em, 0, 0, 0]; size: 0.83em; bold: true; color: 1; ellipsize: true; filterConstraintX: true; });
+        });
+        space(0.3);
+        NAV("account", "Аккаунт", "skin://icons/ic_person_48px.svg", navOpen("smartrutube:account"));
+        NAV("start", "Главная", "skin://icons/ic_home_48px.svg", navOpen("smartrutube:start"));
+        NAV("live", "Эфир", "skin://icons/ic_play_arrow_48px.svg", navOpen("smartrutube:live"));
+        NAV("catalog", "Каталог", "skin://icons/ic_apps_48px.svg", navOpen("smartrutube:catalog"));
+        NAV("history", "История", "skin://icons/ic_local_movies_48px.svg", navOpen("smartrutube:history"));
+        NAV("favorites", "Избранное", "skin://icons/ic_favorite_48px.svg", navOpen("smartrutube:favorites"));
+        space(0.25);
+        NAV("search", "Поиск", "skin://icons/ic_search_48px.svg", deliverEvent($self.eventSink, "Search"));
+        space(1);
+        widget(label, { caption: "Меню  ·  ← →"; alpha: $view.railText; height: 1.2em; padding: [0.42em, 0.3em]; size: 0.56em; color: 0.55; ellipsize: true; filterConstraintX: true; });
+      });
+    });
+    widget(dummy, { width: 0.7em; });
+    widget(container_y, {
+      weight: 1;
+      filterConstraintX: true;
+      padding: [0.45em, 0.25em, 0.55em, 0];
+      widget(container_x, {
+        height: 2.55em;
+        widget(container_y, {
+          weight: 1;
+          widget(label, { caption: $self.model.metadata.title; color: 1; bold: true; size: 1.26em; ellipsize: true; });
+          widget(label, { caption: "Нажмите OK для просмотра  ·  Меню открывает действия"; color: 0.52; size: 0.56em; ellipsize: true; });
+        });
+        widget(label, { caption: select($view.section == "live", "ЭФИР", ""); color: [1, 0.2, 0.42]; bold: true; size: 0.68em; align: center; });
+      });
+      widget(container_z, {
+        weight: 1;
+        filterConstraintY: true;
+        widget(array, {
+          id: "srt-grid";
+          childTilesX: $view.columns;
+          childTilesY: select($ui.aspect > 1.25, 2, 3);
+          Xspacing: 0.65em;
+          Yspacing: 0.8em;
+          chaseFocus: true;
+          cloner($self.model.nodes, container_z, {
+            focusable: 2;
+            filterConstraintY: true;
+            onEvent(left, { OPEN_RAIL(); }, cloneIndex() % $view.columns == 0);
+            onEvent(activate, navOpen($self.url), $self.url);
+            onEvent(itemMenu, {
+              $view.context = true;
+              $view.contextTitle = $self.metadata.title;
+              $view.contextId = $self.metadata.videoId;
+              $view.contextChannel = $self.metadata.channelUrl;
+              $view.saved = $self.metadata.favorite;
+              focus("srt-favorite");
+            }, $self.type == "video");
+            widget(quad, { color: [0.95, 0.17, 0.48]; alpha: select(isNavFocused() || isHovered(), 1, 0); });
+            widget(container_y, {
+              margin: [2, 2, 2, 2];
+              widget(container_z, {
+                weight: 1;
+                filterConstraintY: true;
+                widget(quad, { color: [0.07, 0.075, 0.11]; });
+                widget(image, { source: $self.metadata.icon; hidden: !$self.metadata.icon; });
+                widget(label, { caption: $self.metadata.title; hidden: $self.metadata.icon || $self.type == "video"; align: center; bold: true; maxlines: 3; size: 1.05em; color: 1; padding: [0.2em, 0.35em]; filterConstraintX: true; });
+                widget(container_y, {
+                  align: bottom;
+                  hidden: !$self.metadata.badge;
+                  widget(container_x, {
+                    align: right;
+                    padding: [0, 0, 0.28em, 0.28em];
+                    widget(container_z, {
+                      widget(quad, { color: 0; alpha: 0.8; });
+                      widget(label, { caption: $self.metadata.badge; padding: [0.2em, 0.1em]; size: 0.58em; bold: true; color: 1; });
+                    });
+                  });
+                });
+              });
+              widget(container_x, {
+                height: 1.55em;
+                padding: [0.18em, 0.08em, 0, 0.02em];
+                widget(label, { weight: 1; caption: $self.metadata.title; color: 0.98; bold: true; size: 0.72em; maxlines: 2; ellipsize: true; filterConstraintX: true; });
+                widget(icon, { source: "skin://icons/ic_favorite_48px.svg"; hidden: !$self.metadata.favorite; size: 0.72em; color: [1, 0.2, 0.48]; });
+              });
+              widget(label, { caption: $self.metadata.subtitle; hidden: !$self.metadata.subtitle; color: 0.58; size: 0.6em; ellipsize: true; });
+            });
+          });
+        });
+        widget(label, { hidden: $view.total || (!$self.model.loading && !$self.model.metadata.notice); caption: select($self.model.loading, "Загрузка…", $self.model.metadata.notice); align: center; color: 0.75; size: 0.9em; });
+      });
+      widget(label, { caption: select($view.total, $self.model.metadata.notice ?? "", ""); height: 1em; color: 0.48; size: 0.56em; ellipsize: true; });
+    });
+  });
+  widget(container_z, {
+    hidden: !$view.context;
+    widget(quad, { color: 0; alpha: 0.72; });
+    widget(container_x, {
+      align: center;
+      widget(container_y, {
+        align: center;
+        width: 18em;
+        widget(container_z, {
+          height: 7em;
+          widget(quad, { color: [0.055, 0.06, 0.095]; });
+          widget(container_y, {
+          padding: 0.7em;
+          widget(label, { caption: $view.contextTitle; bold: true; color: 1; size: 0.95em; maxlines: 2; ellipsize: true; });
+          widget(container_z, {
+            hidden: !$view.contextChannel;
+            height: 1.8em;
+            focusable: 1;
+            widget(quad, { color: [0.3, 0.09, 0.18]; alpha: select(isNavFocused() || isHovered(), 1, 0); });
+            onEvent(activate, { fireEvent(navOpen($view.contextChannel)); $view.context = false; focus("srt-grid"); });
+            widget(label, { caption: "Открыть канал"; color: [1, 0.35, 0.6]; size: 0.78em; padding: [0.45em, 0]; });
+          });
+          widget(container_z, {
+            height: 1.8em;
+            focusable: 1;
+            id: "srt-favorite";
+            widget(quad, { color: [0.3, 0.09, 0.18]; alpha: select(isNavFocused() || isHovered(), 1, 0); });
+            onEvent(activate, { fireEvent(deliverEvent($self.eventSink, "Favorite" + $view.contextId)); $view.context = false; focus("srt-grid"); });
+            widget(label, { caption: select($view.saved, "Убрать из избранного", "Добавить в избранное"); color: 0.9; size: 0.78em; padding: [0.45em, 0]; });
+          });
+          });
+        });
+      });
+    });
+  });
+});

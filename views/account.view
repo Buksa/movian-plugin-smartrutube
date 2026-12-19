@@ -1,0 +1,43 @@
+delta($ui.hideClock, isVisible());
+$view.waiting = $self.model.metadata.waiting;
+$view.user = $self.model.metadata.user;
+onEvent(back, deliverEvent($self.eventSink, "CancelLogin"), $view.waiting, false);
+onEvent(cancel, deliverEvent($self.eventSink, "CancelLogin"), $view.waiting, false);
+
+#define BUTTON(TEXT, ACTION, HIDE) {
+  widget(container_z, {
+    hidden: HIDE;
+    focusable: 1;
+    height: 2.2em;
+    margin: [0, 0.15em];
+    onEvent(activate, ACTION);
+    widget(quad, { color: select(isNavFocused() || isHovered(), [0.88, 0.075, 0.34], [0.12, 0.12, 0.17]); });
+    widget(label, { caption: TEXT; color: 1; align: center; size: 0.85em; bold: true; });
+  });
+}
+
+widget(container_z, {
+  widget(quad, { color: [0.018, 0.02, 0.035]; });
+  widget(container_x, {
+    align: center;
+    widget(container_y, {
+      width: 27em;
+      align: center;
+      widget(label, { caption: "Аккаунт RUTUBE"; align: center; size: 1.35em; bold: true; color: 1; });
+      widget(label, { caption: $view.user; hidden: !$view.user; size: 1.12em; align: center; color: [1, 0.29, 0.53]; });
+      widget(label, { caption: $self.model.metadata.status; align: center; size: 0.86em; color: 0.84; maxlines: 2; padding: [0, 0.45em]; });
+      widget(container_z, {
+        height: 10em;
+        hidden: !$self.model.metadata.qr;
+        widget(image, { source: $self.model.metadata.qr; });
+      });
+      widget(label, { caption: "rutube.ru/activate/"; hidden: !$view.waiting; padding: [0, 0.35em]; align: center; size: 1.05em; color: 1; });
+      widget(label, { caption: $self.model.metadata.code; hidden: !$view.waiting; align: center; size: 2em; bold: true; color: [1, 0.29, 0.53]; });
+      BUTTON("Отменить вход", deliverEvent($self.eventSink, "CancelLogin"), !$view.waiting);
+      BUTTON("Получить код", deliverEvent($self.eventSink, "Login"), $view.waiting || $view.user);
+      BUTTON("Мои подписки", navOpen("smartrutube:subscriptions"), !$view.user);
+      BUTTON("Главная", navOpen("smartrutube:start"), !$view.user);
+      BUTTON("Выйти на этом устройстве", deliverEvent($self.eventSink, "Logout"), !$view.user);
+    });
+  });
+});
