@@ -4,7 +4,7 @@
   "plugins": [
     {
       "id": "smartrutube",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "type": "ecmascript",
       "apiversion": 2,
       "title": "SmartRuTube",
@@ -15,7 +15,7 @@
       "homepage": "https://github.com/Buksa/movian-plugin-smartrutube",
       "icon": "logo.svg",
       "showtimeVersion": "5.0",
-      "downloadURL": "https://github.com/Buksa/movian-plugin-smartrutube/releases/download/v1.1.1/smartrutube-1.1.1.zip"
+      "downloadURL": "https://github.com/Buksa/movian-plugin-smartrutube/releases/latest/download/smartrutube.zip"
     }
   ]
 }
