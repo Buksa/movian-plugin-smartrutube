@@ -26,6 +26,7 @@ $view.railText = clamp(($view.railProgress - 0.25) / 0.75, 0, 1);
   });
 }
 
+onEvent(reloadData, deliverEvent($self.eventSink, "RefreshGrid"));
 onEvent(menu, { OPEN_RAIL(); }, !$view.railOpen);
 onEvent(menu, { CLOSE_RAIL(); }, $view.railOpen);
 onEvent(left, { OPEN_RAIL(); }, !$view.railOpen && !$view.total);
@@ -56,6 +57,7 @@ widget(container_z, {
         NAV("favorites", "Избранное", "skin://icons/ic_favorite_48px.svg", navOpen("smartrutube:favorites"));
         space(0.25);
         NAV("search", "Поиск", "skin://icons/ic_search_48px.svg", deliverEvent($self.eventSink, "Search"));
+        NAV("refresh", "Обновить", "skin://icons/ic_refresh_48px.svg", deliverEvent($self.eventSink, "RefreshGrid"));
         space(1);
         widget(label, { caption: "Меню  ·  ← →"; alpha: $view.railText; height: 1.2em; padding: [0.42em, 0.3em]; size: 0.56em; color: 0.55; ellipsize: true; filterConstraintX: true; });
       });
@@ -84,6 +86,7 @@ widget(container_z, {
           Xspacing: 0.65em;
           Yspacing: 0.8em;
           chaseFocus: true;
+          $view.index = focusedIndex() + 1;
           cloner($self.model.nodes, container_z, {
             focusable: 2;
             filterConstraintY: true;
@@ -129,9 +132,27 @@ widget(container_z, {
             });
           });
         });
+        fireEvent(deliverEvent($self.eventSink, "GridReady"));
         widget(label, { hidden: $view.total || (!$self.model.loading && !$self.model.metadata.notice); caption: select($self.model.loading, "Загрузка…", $self.model.metadata.notice); align: center; color: 0.75; size: 0.9em; });
       });
-      widget(label, { caption: select($view.total, $self.model.metadata.notice ?? "", ""); height: 1em; color: 0.48; size: 0.56em; ellipsize: true; });
+      widget(container_x, {
+        height: 1.15em;
+        widget(label, {
+          weight: 1;
+          caption: select($view.total, $self.model.metadata.notice ?? "", "");
+          align: left;
+          color: 0.76;
+          size: 0.56em;
+          ellipsize: true;
+        });
+        widget(label, {
+          hidden: !$view.total;
+          caption: fmt("%d / %d", clamp($view.index, 1, $view.total), $view.total);
+          bold: true;
+          size: 0.85em;
+          color: 0.95;
+        });
+      });
     });
   });
   widget(container_z, {

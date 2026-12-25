@@ -4,7 +4,7 @@
   "plugins": [
     {
       "id": "smartrutube",
-      "version": "1.1.2",
+      "version": "1.2.0",
       "type": "ecmascript",
       "apiversion": 2,
       "title": "SmartRuTube",

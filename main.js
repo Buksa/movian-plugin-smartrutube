@@ -4,6 +4,9 @@ var pages = require('movian/page');
 var popup = require('native/popup');
 var library = require('movian/store').create('library');
 var catalog = require('./catalog');
+var account = require('./account');
+var destinations = require('./destinations');
+var prop = require('movian/prop');
 var playback = require('./playback');
 var prefix = 'smartrutube:';
 var logo = Plugin.path + 'logo.svg';
@@ -17,24 +20,21 @@ function remember(video) {
     library.history = history.slice(0, 100);
 }
 
-function listing(section, path, title) {
-    return prefix + 'list:' + section + ':' + encodeURIComponent(path) + ':' + encodeURIComponent(title);
-}
-
 function append(page, section, data, favorites) {
-    var url;
-    if (data.id) url = prefix + 'play:' + data.id;
-    else if (data.feed) url = prefix + 'feed:' + data.feed + ':' + encodeURIComponent(data.title || '');
-    else url = listing(section, data.path, data.title);
+    var url = destinations.url(section, data);
     var item = page.appendItem(url, data.id ? 'video' : 'directory', {title: data.title, icon: data.icon || ''});
     var meta = item.root.metadata;
     meta.subtitle = data.subtitle || '';
     meta.badge = data.badge || '';
     if (!data.id) return;
     meta.videoId = data.id;
-    if (data.channel) meta.channelUrl = listing(section, '/api/video/person/' + data.channel + '/', data.subtitle);
+    if (data.channel) meta.channelUrl = destinations.channel(section, data.channel, data.subtitle);
     meta.favorite = favorites[data.id] ? 1 : 0;
-    page.onEvent('Favorite' + data.id, function() {
+    // M7 keeps event handlers across page.flush(). Bind each ID once and
+    // resolve it against the current grid instead of retaining destroyed items.
+    var id = data.id;
+    if (!(id in page.favoriteActions)) bindFavorite(page, id);
+    page.favoriteActions[id] = function() {
         var previous = library.favorites || {};
         var saved = {};
         Object.keys(previous).forEach(function(id) { saved[id] = previous[id]; });
@@ -46,34 +46,61 @@ function append(page, section, data, favorites) {
             item.destroy();
             if (!Object.keys(saved).length) page.metadata.notice = 'В избранном пока ничего нет';
         }
+    };
+}
+
+function bindFavorite(page, id) {
+    page.onEvent('Favorite' + id, function() {
+        var action = page.favoriteActions[id];
+        if (action) action();
     });
 }
 
+function fail(page, err) {
+    if (prop.isZombie(page.root)) return;
+    page.metadata.notice = err.message || String(err);
+    page.loading = false;
+    page.asyncPaginator = null;
+    page.haveMore(false);
+}
+
 function load(page, section, path, links) {
-    var seen = {};
-    var favorites = library.favorites || {};
+    var first = true;
+    var token = page.loadToken;
+    var next = catalog.listing(path, function() {
+        return token === page.loadToken && !prop.isZombie(page.root);
+    }, token > 1);
     function more() {
-        var batch = catalog.batch(path);
-        var added = 0;
-        batch.items.forEach(function(data) {
-            var key = data.id || data.path || data.feed;
-            if (seen[key]) return;
-            seen[key] = true;
-            append(page, section, data, favorites);
-            added++;
+        next(function(err, items, hasMore) {
+            if (err) return fail(page, err);
+            try {
+                var favorites = library.favorites || {};
+                items.forEach(function(item) { append(page, section, item, favorites); });
+                if (first && links) links.forEach(function(row) { append(page, section, row); });
+                if (first && !items.length && !(links && links.length)) page.metadata.notice = 'Ничего не найдено';
+                first = false;
+                page.loading = false;
+                page.asyncPaginator = hasMore ? more : null;
+                page.haveMore(hasMore);
+            } catch (e) { fail(page, e); }
         });
-        if (links) {
-            links.forEach(function(row) { append(page, section, row); });
-            links = null;
-        } else if (!added && !Object.keys(seen).length) page.metadata.notice = 'Ничего не найдено';
-        if (!added || !batch.next || batch.next === path) return false;
-        path = batch.next;
-        return true;
     }
-    if (more()) page.paginator = function() {
-        try { return more(); }
-        catch (err) { page.metadata.notice = err.message; return false; }
-    };
+    more();
+}
+
+function feed(page, section, slug, tab) {
+    var token = page.loadToken;
+    catalog.rows(slug, tab, function(err, rows) {
+        if (token !== page.loadToken || prop.isZombie(page.root)) return;
+        if (err) return fail(page, err);
+        if (tab) {
+            var first = rows.shift();
+            load(page, section, first.path, section === 'catalog' ? null : rows);
+        } else {
+            rows.forEach(function(row) { append(page, section, row); });
+            page.loading = false;
+        }
+    }, token > 1);
 }
 
 function search(page) {
@@ -87,40 +114,57 @@ function search(page) {
 function route(pattern, section, title, render) {
     new pages.Route(prefix + pattern + '$', function(page, a, b, c) {
         page.type = 'raw';
+        page.loadToken = 1;
+        page.favoriteActions = {};
         page.loading = true;
+        // A cached first batch can publish haveMore before M7 attaches the grid.
+        // Re-arm the existing cursor after the cloner has subscribed.
+        page.onEvent('GridReady', function() {
+            if (page.asyncPaginator && !prop.isZombie(page.root)) page.haveMore(true);
+        });
         page.metadata.glwview = Plugin.path + 'views/catalog.view';
         page.metadata.section = section || a;
         page.metadata.title = title;
         page.onEvent('Search', function() { search(page); });
-        try { render(page, a, b, c); }
-        catch (err) { page.metadata.notice = err.message || String(err); }
-        page.loading = false;
+        function renderCurrent() {
+            try { render(page, a, b, c); }
+            catch (err) { fail(page, err); }
+        }
+        page.onEvent('RefreshGrid', function() {
+            if (prop.isZombie(page.root)) return;
+            page.loadToken++;
+            page.asyncPaginator = null;
+            page.haveMore(false);
+            page.loading = true;
+            page.metadata.notice = '';
+            Object.keys(page.favoriteActions).forEach(function(id) { page.favoriteActions[id] = null; });
+            page.flush();
+            renderCurrent();
+        });
+        renderCurrent();
     });
 }
 
 new pages.Route(prefix + 'account$', require('./account-page'));
 route('subscriptions', 'account', 'Мои подписки', function(page) {
-    if (!require('./account').name()) throw new Error('Войдите в аккаунт RUTUBE');
+    if (!account.name()) throw new Error('Войдите в аккаунт RUTUBE');
     load(page, 'account', '/api/subscription/video/');
 });
 route('start', 'start', 'Главная', function(page) {
-    var rows = catalog.rows('tab_new_main', 'Главная');
-    load(page, 'start', rows.shift().path, rows);
+    feed(page, 'start', 'tab_new_main', 'Главная');
 });
 route('catalog', 'catalog', 'Каталог', function(page) {
-    load(page, 'catalog', catalog.rows('tab_new_main', 'Каталог')[0].path);
+    feed(page, 'catalog', 'tab_new_main', 'Каталог');
 });
 route('live', 'live', 'ТВ онлайн', function(page) {
-    var rows = catalog.rows('live_smarttv', 'Главная');
-    load(page, 'live', rows.shift().path, rows);
+    feed(page, 'live', 'live_smarttv', 'Главная');
 });
 route('feed:([a-zA-Z0-9_-]+):(.*)', 'catalog', 'Каталог', function(page, slug, title) {
     page.metadata.title = decodeURIComponent(title) || 'Каталог';
-    catalog.rows(slug).forEach(function(row) { append(page, 'catalog', row); });
+    feed(page, 'catalog', slug);
 });
 route('list:(start|live|catalog|search|favorites|history|account):([^:]+):(.*)', null, 'Видео', function(page, section, encoded, title) {
-    var path = decodeURIComponent(encoded);
-    if (!/^\/(?:pangolin\/api\/tv\/resource\/[\w-]+\/\d+|api\/(?:metainfo\/tv\/\d+\/video|video\/person\/\d+\/|v2\/playlist\/custom\/\d+\/videos\/))$/.test(path)) throw new Error('Неверная ссылка');
+    var path = destinations.decode(encoded);
     page.metadata.title = decodeURIComponent(title);
     load(page, section, path);
 });
@@ -129,21 +173,23 @@ route('history', 'history', 'История', function(page) {
     var favorites = library.favorites || {};
     if (!history.length) page.metadata.notice = 'Здесь появятся просмотренные видео';
     history.forEach(function(video) { append(page, 'history', video, favorites); });
+    page.loading = false;
 });
 route('favorites', 'favorites', 'Избранное', function(page) {
     var saved = library.favorites || {};
     var ids = Object.keys(saved);
     if (!ids.length) page.metadata.notice = 'В избранном пока ничего нет';
     ids.reverse().forEach(function(id) { append(page, 'favorites', saved[id], saved); });
+    page.loading = false;
 });
 route('search:(.+)', 'search', 'Поиск', function(page, query) {
     page.metadata.title = 'Поиск: ' + decodeURIComponent(query);
     load(page, 'search', searchPath + encodeURIComponent(decodeURIComponent(query)));
 });
 new pages.Searcher('SmartRuTube', logo, function(page, query) {
-    try { load(page, 'search', searchPath + encodeURIComponent(query)); }
-    catch (err) { page.appendPassiveItem('label', null, {title: err.message}); }
-    page.loading = false;
+    page.favoriteActions = {};
+    page.loading = true;
+    load(page, 'search', searchPath + encodeURIComponent(query));
 });
 new pages.Route(prefix + 'play:([a-fA-F0-9]{32})$', function(page, id) {
     playback.play(page, id, remember);

@@ -76,7 +76,8 @@ module.exports = function(page) {
         show('Вы вышли из аккаунта на этом устройстве');
     });
     if (account.name()) {
-        try { account.verify(); show(); }
-        catch (e) { show(e.message); }
+        account.verify(function(err) {
+            if (!prop.isZombie(page.root)) show(err && err.message);
+        });
     } else begin();
 };
